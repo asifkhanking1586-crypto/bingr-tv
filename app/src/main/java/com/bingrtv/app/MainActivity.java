@@ -6,7 +6,6 @@ import android.os.Bundle;
 import android.os.Message;
 import android.view.KeyEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
@@ -92,19 +91,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onHideCustomView() {
-                if (customView == null) return;
-
-                rootLayout.removeView(customView);
-                customView = null;
-
-                webView.setVisibility(View.VISIBLE);
-
-                if (customViewCallback != null) {
-                    customViewCallback.onCustomViewHidden();
-                    customViewCallback = null;
-                }
-
-                hideSystemUI();
+                exitFullscreen();
             }
 
             @Override
@@ -122,6 +109,7 @@ public class MainActivity extends Activity {
                 popupSettings.setMediaPlaybackRequiresUserGesture(false);
                 popupSettings.setJavaScriptCanOpenWindowsAutomatically(true);
 
+                popup.setWebChromeClient(new WebChromeClient());
                 popup.setWebViewClient(new WebViewClient());
 
                 WebView.WebViewTransport transport =
@@ -135,8 +123,23 @@ public class MainActivity extends Activity {
         });
 
         webView.setWebViewClient(new WebViewClient());
-
         webView.loadUrl("https://bingr.st/home");
+    }
+
+    private void exitFullscreen() {
+        if (customView == null) return;
+
+        rootLayout.removeView(customView);
+        customView = null;
+
+        webView.setVisibility(View.VISIBLE);
+
+        if (customViewCallback != null) {
+            customViewCallback.onCustomViewHidden();
+            customViewCallback = null;
+        }
+
+        hideSystemUI();
     }
 
     private void hideSystemUI() {
@@ -153,10 +156,7 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (customView != null) {
-            if (webView.getWebChromeClient() != null) {
-                ((WebChromeClient) webView.getWebChromeClient())
-                    .onHideCustomView();
-            }
+            exitFullscreen();
             return;
         }
 
@@ -169,12 +169,18 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK && webView.canGoBack()) {
-            webView.goBack();
-            return true;
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            if (customView != null) {
+                exitFullscreen();
+                return true;
+            }
+
+            if (webView.canGoBack()) {
+                webView.goBack();
+                return true;
+            }
         }
 
         return super.onKeyDown(keyCode, event);
     }
 }
-
