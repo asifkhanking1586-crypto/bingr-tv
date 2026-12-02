@@ -22,6 +22,83 @@ public class MainActivity extends Activity {
     private View customView;
     private WebChromeClient.CustomViewCallback customViewCallback;
 
+    private final String TV_SCRIPT =
+        "(function() {" +
+        "if (window.bingrTVReady) return;" +
+        "window.bingrTVReady = true;" +
+
+        "var style = document.createElement('style');" +
+        "style.innerHTML = " +
+        "'*:focus { outline: 4px solid #e50914 !important; " +
+        "outline-offset: 4px !important; } " +
+        "a, button, [role=button], [onclick] { cursor:pointer; }';" +
+        "document.head.appendChild(style);" +
+
+        "function makeFocusable() {" +
+        "document.querySelectorAll('a,button,[role=button],[onclick]')" +
+        ".forEach(function(el) {" +
+        "if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex','0');" +
+        "});" +
+        "}" +
+
+        "function turnAdsOff() {" +
+        "var elements = document.querySelectorAll(" +
+        "'button,[role=button],[role=switch],a,[tabindex]');" +
+        "elements.forEach(function(el) {" +
+        "var label = (el.innerText || el.getAttribute('aria-label') || '').trim();" +
+        "if (/^ads on$/i.test(label) && !el.dataset.tvClicked) {" +
+        "el.dataset.tvClicked = 'yes';" +
+        "el.click();" +
+        "setTimeout(function() { delete el.dataset.tvClicked; }, 3000);" +
+        "}" +
+        "});" +
+        "}" +
+
+        "function visible(el) {" +
+        "var r = el.getBoundingClientRect();" +
+        "return r.width > 0 && r.height > 0;" +
+        "}" +
+
+        "document.addEventListener('keydown', function(e) {" +
+        "if (![37,38,39,40].includes(e.keyCode)) return;" +
+        "if (['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;" +
+        "var current = document.activeElement;" +
+        "var r = current.getBoundingClientRect();" +
+        "var cx = r.left + r.width/2;" +
+        "var cy = r.top + r.height/2;" +
+        "var best = null, bestScore = Infinity;" +
+        "var items = document.querySelectorAll(" +
+        "'a,button,[role=button],[onclick],[tabindex]');" +
+        "items.forEach(function(el) {" +
+        "if (el === current || !visible(el)) return;" +
+        "var b = el.getBoundingClientRect();" +
+        "var x = b.left + b.width/2;" +
+        "var y = b.top + b.height/2;" +
+        "var dx = x-cx, dy = y-cy;" +
+        "var primary, secondary;" +
+        "if (e.keyCode === 37) { primary=-dx; secondary=Math.abs(dy); }" +
+        "if (e.keyCode === 39) { primary=dx; secondary=Math.abs(dy); }" +
+        "if (e.keyCode === 38) { primary=-dy; secondary=Math.abs(dx); }" +
+        "if (e.keyCode === 40) { primary=dy; secondary=Math.abs(dx); }" +
+        "if (primary <= 5) return;" +
+        "var score = primary + secondary*2;" +
+        "if (score < bestScore) { bestScore=score; best=el; }" +
+        "});" +
+        "if (best) {" +
+        "e.preventDefault();" +
+        "best.focus();" +
+        "best.scrollIntoView({behavior:'smooth',block:'nearest',inline:'nearest'});" +
+        "}" +
+        "}, true);" +
+
+        "makeFocusable();" +
+        "turnAdsOff();" +
+        "new MutationObserver(function() {" +
+        "makeFocusable(); turnAdsOff();" +
+        "}).observe(document.body,{childList:true,subtree:true,characterData:true});" +
+        "setInterval(turnAdsOff,2000);" +
+        "})();";
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -38,6 +115,8 @@ public class MainActivity extends Activity {
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.BLACK);
+        webView.setFocusable(true);
+        webView.setFocusableInTouchMode(true);
 
         rootLayout.addView(webView, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -76,7 +155,6 @@ public class MainActivity extends Activity {
 
                 customView = view;
                 customViewCallback = callback;
-
                 webView.setVisibility(View.GONE);
 
                 rootLayout.addView(customView,
@@ -102,13 +180,10 @@ public class MainActivity extends Activity {
                 Message resultMsg
             ) {
                 WebView popup = new WebView(MainActivity.this);
-
                 WebSettings popupSettings = popup.getSettings();
                 popupSettings.setJavaScriptEnabled(true);
                 popupSettings.setDomStorageEnabled(true);
                 popupSettings.setMediaPlaybackRequiresUserGesture(false);
-                popupSettings.setJavaScriptCanOpenWindowsAutomatically(true);
-
                 popup.setWebChromeClient(new WebChromeClient());
                 popup.setWebViewClient(new WebViewClient());
 
@@ -117,12 +192,18 @@ public class MainActivity extends Activity {
 
                 transport.setWebView(popup);
                 resultMsg.sendToTarget();
-
                 return true;
             }
         });
 
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                view.evaluateJavascript(TV_SCRIPT, null);
+            }
+        });
+
         webView.loadUrl("https://bingr.st/home");
     }
 
@@ -131,7 +212,6 @@ public class MainActivity extends Activity {
 
         rootLayout.removeView(customView);
         customView = null;
-
         webView.setVisibility(View.VISIBLE);
 
         if (customViewCallback != null) {
